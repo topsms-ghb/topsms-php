@@ -34,6 +34,13 @@ try {
 }
 ```
 
+List sent messages (newest first, filters `since`, `until`, `status`, `to`, `from`, `job_id`, pagination with `cursor`):
+
+```php
+$page = $client->messages(['since' => '2026-11-01', 'status' => 'failed,expired']);
+// $page['messages'], $page['has_more'], $page['next_cursor']
+```
+
 **Prices:** prepaid credit, no monthly fee, no setup fee, credit never expires. Current prices are on the price pages: [topsms.eu/pricing](https://topsms.eu/pricing) (EUR), [www.topsms.cz/cenik](https://www.topsms.cz/cenik) (CZK), machine-readable [topsms.eu/pricing.json](https://topsms.eu/pricing.json), per country [topsms.eu/countries](https://topsms.eu/countries).
 
 **Docs:** [English](https://topsms.eu/docs) · [Deutsch](https://topsms.eu/de/docs) · [OpenAPI](https://topsms.eu/openapi.yaml). Also available: Verify (OTP) API, webhooks with delivery reports, and an MCP server for Claude, ChatGPT and Cursor ([topsms.eu/mcp](https://topsms.eu/mcp)).
@@ -83,6 +90,16 @@ echo $status['status']; // sent | delivered | failed | expired
 ```
 
 Doručenka od operátora dorazí asynchronně (sekundy až minuty) — doporučujeme krátký polling, nebo si nastavte webhook (níže).
+
+### Seznam odeslaných zpráv
+
+```php
+$page = $client->messages(['since' => '2026-11-01', 'status' => 'failed,expired', 'limit' => 100]);
+foreach ($page['messages'] as $m) {
+    echo "{$m['to']} {$m['status']} {$m['createdAt']}\n";
+}
+// další stránka: $client->messages(['cursor' => $page['next_cursor'], ...]), dokud je has_more true
+```
 
 ### Zůstatek kreditu
 

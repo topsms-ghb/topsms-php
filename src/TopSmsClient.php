@@ -77,6 +77,22 @@ class TopSmsClient
     }
 
     /**
+     * Seznam odeslaných zpráv, nejnovější první (GET /api/sms/messages, scope read).
+     * Filtry: since, until (datum 2026-11-01 nebo ISO 8601), status (např. "failed,expired"), to, from, job_id,
+     * limit (1-200, výchozí 50), cursor (next_cursor z předchozí odpovědi).
+     *
+     * @param array<string,string|int> $filters
+     * @return array{messages:array<int,array<string,mixed>>,has_more:bool,next_cursor:?string}
+     */
+    public function messages(array $filters = []): array
+    {
+        $allowed = ['since', 'until', 'status', 'to', 'from', 'job_id', 'limit', 'cursor'];
+        $query = array_intersect_key($filters, array_flip($allowed));
+        $qs = $query ? '?' . http_build_query($query) : '';
+        return $this->request('GET', '/api/sms/messages' . $qs);
+    }
+
+    /**
      * Aktuální zůstatek kreditu a cena za SMS v měně účtu (pole currency: CZK nebo EUR).
      *
      * @return array{ok:bool,credit:float,currency:string,smsPrice:float}
