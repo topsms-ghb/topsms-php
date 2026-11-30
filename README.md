@@ -43,7 +43,7 @@ $page = $client->messages(['since' => '2026-11-01', 'status' => 'failed,expired'
 
 **Prices:** prepaid credit, no monthly fee, no setup fee, credit never expires. Current prices are on the price pages: [topsms.eu/pricing](https://topsms.eu/pricing) (EUR), [www.topsms.cz/cenik](https://www.topsms.cz/cenik) (CZK), machine-readable [topsms.eu/pricing.json](https://topsms.eu/pricing.json), per country [topsms.eu/countries](https://topsms.eu/countries).
 
-**Docs:** [English](https://topsms.eu/docs) · [Deutsch](https://topsms.eu/de/docs) · [OpenAPI](https://topsms.eu/openapi.yaml). Also available: Verify (OTP) API, webhooks with delivery reports, and an MCP server for Claude, ChatGPT and Cursor ([topsms.eu/mcp](https://topsms.eu/mcp)).
+**Docs:** [SMS API documentation](https://topsms.eu/docs) · [SMS-API Dokumentation](https://topsms.eu/de/docs) · [SMS API česky](https://www.topsms.cz/api-integrace/rest-api) · [OpenAPI](https://topsms.eu/openapi.yaml). Also available: Verify (OTP) API, webhooks with delivery reports, and an MCP server for Claude, ChatGPT and Cursor ([topsms.eu/mcp](https://topsms.eu/mcp)).
 
 ## Česky
 
@@ -136,7 +136,7 @@ $event = json_decode($raw, true);
 | 403  | Účet neaktivní, IP mimo whitelist, chybějící scope |
 | 429  | Překročen rate limit |
 
-Kompletní dokumentace: **https://www.topsms.cz/api-integrace/rest-api** · English: **https://topsms.eu/docs** · Deutsch: **https://topsms.eu/de/docs** · OpenAPI: https://topsms.eu/openapi.yaml
+Kompletní dokumentace: **[SMS API](https://www.topsms.cz/api-integrace/rest-api)** · English: **[SMS API documentation](https://topsms.eu/docs)** · Deutsch: **[SMS-API Dokumentation](https://topsms.eu/de/docs)** · OpenAPI: https://topsms.eu/openapi.yaml
 
 ## Licence
 
