@@ -82,6 +82,53 @@ try {
 }
 ```
 
+### Plánované odeslání a ochrana proti dvojímu odeslání
+
+```php
+$r = $client->send('+420601234567', 'Zitra v 9:00 mate termin.', 'MojeFirma', [
+    'send_at' => new DateTimeImmutable('tomorrow 08:00'),   // nebo řetězec ISO 8601
+    'idempotency_key' => 'pripominka-12345',                // stejný klíč do 24 h zprávu znovu nepošle
+]);
+// zrušení, dokud zpráva neodešla (kredit se vrátí)
+$client->cancelJob($r['jobId']);
+```
+
+### Hromadné odeslání
+
+```php
+// společný text, až 500 příjemců jedním požadavkem
+$r = $client->sendBulk(['+420601234567', '+420602345678'], 'Dnes mame otevreno do 20:00.', 'MojeFirma');
+
+// vlastní text pro každého příjemce
+$r = $client->sendBulk([
+    ['to' => '+420601234567', 'text' => 'Dobry den, pane Novaku, objednavka 101 je pripravena.'],
+    ['to' => '+420602345678', 'text' => 'Dobry den, pani Mala, objednavka 102 je pripravena.'],
+]);
+
+// dávka nad 50 příjemců jde do fronty: stav zjistíte podle jobId
+if (!empty($r['queued'])) {
+    $job = $client->job($r['jobId']);
+}
+```
+
+### Ověřovací kódy (OTP)
+
+```php
+$v = $client->verifySend('+420601234567', ['brand' => 'MojeFirma', 'ttl' => 300]);
+// ... uživatel opíše kód z SMS
+$check = $client->verifyCheck($v['id'], $_POST['code']);
+if ($check['valid']) { /* číslo je ověřené */ }
+```
+
+Kód generuje a ověřuje TopSMS, u vás se neukládá. S testovacím API klíčem se SMS neodešle a kód je v poli `testCode`.
+
+### Útrata podle API klíčů
+
+```php
+$usage = $client->usage('2026-12');   // bez parametru aktuální měsíc
+echo "{$usage['total']['messages']} zpráv, {$usage['total']['totalPrice']}\n";
+```
+
 ### Stav doručení
 
 ```php

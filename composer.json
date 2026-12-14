@@ -1,6 +1,6 @@
 {
     "name": "topsms/topsms-php",
-    "description": "PHP client for the TopSMS SMS gateway API (topsms.eu / topsms.cz): send SMS, delivery status, credit balance and webhook signature verification.",
+    "description": "PHP client for the TopSMS SMS gateway API (topsms.eu / topsms.cz): send and schedule SMS, bulk sending, OTP verification, delivery status, credit balance and webhook signature verification.",
     "keywords": ["sms", "sms-gateway", "sms-api", "topsms", "bulk-sms", "germany", "austria", "eu", "czech", "slovakia"],
     "homepage": "https://www.topsms.cz",
     "license": "MIT",

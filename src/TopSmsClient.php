@@ -17,7 +17,7 @@ namespace TopSms;
  */
 class TopSmsClient
 {
-    public const VERSION = '1.0.0';
+    public const VERSION = '1.1.0';
 
     /** @var string */
     private $clientId;
@@ -49,19 +49,110 @@ class TopSmsClient
      * @param string      $to   Číslo v mezinárodním formátu (+420601234567)
      * @param string      $text Text zprávy (GSM-7: 160 znaků / Unicode: 70 znaků na segment)
      * @param string|null $from Jméno odesílatele (schválené Sender ID), výchozí "TopSMS"
+     * @param array<string,mixed> $options Volitelně: send_at (ISO 8601 nebo \DateTimeInterface = plánované odeslání),
+     *                                     smart_encoding (bool), ignore_optout (bool), idempotency_key (string:
+     *                                     opakovaný požadavek se stejným klíčem do 24 h zprávu znovu nepošle)
      *
-     * @return array{ok:bool,id:string,externalId:?string,to:string,from:string,smsCount:int,price:float,status:string}
+     * @return array<string,mixed> ok, id, externalId, to, from, smsCount, price, status; u send_at navíc scheduled, jobId, sendAt
      *
      * @throws TopSmsException při chybě (402 = nedostatečný kredit, 400 = neplatné číslo…)
      */
-    public function send(string $to, string $text, ?string $from = null): array
+    public function send(string $to, string $text, ?string $from = null, array $options = []): array
     {
         $payload = ['to' => $to, 'text' => $text];
         if ($from !== null) {
             $payload['from'] = $from;
         }
 
-        return $this->request('POST', '/api/sms/send', $payload);
+        return $this->request('POST', '/api/sms/send', $payload + self::bodyOptions($options), self::idempotencyKey($options));
+    }
+
+    /**
+     * Hromadné odeslání, až 500 příjemců jedním požadavkem (POST /api/sms/send-bulk).
+     * Dávka nad 50 příjemců (nebo s volbou async) jde do fronty: odpověď obsahuje jobId, stav vrací job().
+     *
+     * @param string[]|array<int,array{to:string,text:string}> $recipients Čísla pro společný text, nebo pole
+     *                                     ['to' => ..., 'text' => ...] s vlastním textem pro každého příjemce
+     * @param string|null $text Společný text (jen když $recipients jsou čísla)
+     * @param array<string,mixed> $options Stejné jako u send(), navíc async (bool)
+     *
+     * @return array<string,mixed> ok, total, accepted, rejected, price, results; ve frontě navíc queued, jobId, statusUrl
+     */
+    public function sendBulk(array $recipients, ?string $text = null, ?string $from = null, array $options = []): array
+    {
+        $first = reset($recipients);
+        $payload = is_array($first) ? ['messages' => array_values($recipients)] : ['to' => array_values($recipients), 'text' => (string) $text];
+        if ($from !== null) {
+            $payload['from'] = $from;
+        }
+        if (!empty($options['async'])) {
+            $payload['async'] = true;
+        }
+
+        return $this->request('POST', '/api/sms/send-bulk', $payload + self::bodyOptions($options), self::idempotencyKey($options));
+    }
+
+    /**
+     * Stav dávky z fronty nebo plánovaného odeslání (GET /api/sms/jobs/{id}).
+     *
+     * @return array<string,mixed>
+     */
+    public function job(string $jobId): array
+    {
+        return $this->request('GET', '/api/sms/jobs/' . rawurlencode($jobId));
+    }
+
+    /**
+     * Zrušení plánovaného odeslání nebo dávky, která se ještě neodesílá (DELETE /api/sms/jobs/{id}). Kredit se vrátí.
+     *
+     * @return array<string,mixed>
+     */
+    public function cancelJob(string $jobId): array
+    {
+        return $this->request('DELETE', '/api/sms/jobs/' . rawurlencode($jobId));
+    }
+
+    /**
+     * Odeslání ověřovacího kódu SMS (POST /api/verify/send). Kód vygeneruje a ověří TopSMS, u vás se neukládá.
+     * Testovací API klíč nic neodešle a vrátí kód v poli testCode.
+     *
+     * @param array<string,mixed> $options Volitelně: brand (max 20 znaků), length (4-8), ttl (60-1800 s),
+     *                                     locale (cs, en, de, sk, es, it, pt, pl, fr, nl), from, idempotency_key
+     *
+     * @return array<string,mixed> ok, id, to, status, expiresAt, messageId, price
+     */
+    public function verifySend(string $to, array $options = []): array
+    {
+        $allowed = ['brand', 'length', 'ttl', 'locale', 'from'];
+        $payload = ['to' => $to] + array_intersect_key($options, array_flip($allowed));
+
+        return $this->request('POST', '/api/verify/send', $payload, self::idempotencyKey($options));
+    }
+
+    /**
+     * Ověření kódu zadaného uživatelem (POST /api/verify/check, zdarma).
+     *
+     * @param string $idOrPhone id z verifySend(), nebo telefonní číslo (ověří se poslední kód na číslo)
+     *
+     * @return array{valid:bool,status:string,attemptsLeft:int,id:string}
+     */
+    public function verifyCheck(string $idOrPhone, string $code): array
+    {
+        $key = strpos($idOrPhone, '+') === 0 ? 'to' : 'id';
+
+        return $this->request('POST', '/api/verify/check', [$key => $idOrPhone, 'code' => $code]);
+    }
+
+    /**
+     * Výpis odeslaných zpráv a útraty podle API klíčů za měsíc (GET /api/usage).
+     *
+     * @param string|null $month RRRR-MM, výchozí aktuální měsíc
+     *
+     * @return array<string,mixed> ok, month, keys[], total
+     */
+    public function usage(?string $month = null): array
+    {
+        return $this->request('GET', '/api/usage' . ($month !== null ? '?month=' . rawurlencode($month) : ''));
     }
 
     /**
@@ -122,11 +213,40 @@ class TopSmsClient
     }
 
     /**
+     * @param array<string,mixed> $options
+     *
+     * @return array<string,mixed>
+     */
+    private static function bodyOptions(array $options): array
+    {
+        $out = [];
+        if (isset($options['send_at'])) {
+            $at = $options['send_at'];
+            $out['send_at'] = $at instanceof \DateTimeInterface ? $at->format(DATE_ATOM) : (string) $at;
+        }
+        foreach (['smart_encoding', 'ignore_optout'] as $flag) {
+            if (isset($options[$flag])) {
+                $out[$flag] = (bool) $options[$flag];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string,mixed> $options
+     */
+    private static function idempotencyKey(array $options): ?string
+    {
+        return isset($options['idempotency_key']) && $options['idempotency_key'] !== '' ? (string) $options['idempotency_key'] : null;
+    }
+
+    /**
      * @param array<string,mixed>|null $payload
      *
      * @return array<string,mixed>
      */
-    private function request(string $method, string $path, ?array $payload = null): array
+    private function request(string $method, string $path, ?array $payload = null, ?string $idempotencyKey = null): array
     {
         $ch = curl_init($this->baseUrl . $path);
         if ($ch === false) {
@@ -138,12 +258,23 @@ class TopSmsClient
             'Accept: application/json',
             'User-Agent: topsms-php/' . self::VERSION,
         ];
+        if ($idempotencyKey !== null) {
+            $headers[] = 'Idempotency-Key: ' . $idempotencyKey;
+        }
+        $retryAfter = null;
 
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => $this->timeoutSeconds,
             CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$retryAfter): int {
+                if (stripos($line, 'Retry-After:') === 0) {
+                    $retryAfter = (int) trim(substr($line, 12));
+                }
+
+                return strlen($line);
+            },
         ]);
 
         if ($payload !== null) {
@@ -175,7 +306,7 @@ class TopSmsClient
 
         if ($httpCode >= 400) {
             $message = isset($data['error']) ? (string) $data['error'] : 'HTTP ' . $httpCode;
-            throw new TopSmsException($message, $httpCode, $data);
+            throw new TopSmsException($message, $httpCode, $data, $retryAfter);
         }
 
         return $data;
