@@ -116,11 +116,29 @@ $r = $client->sendBulk([
     ['to' => '+420602345678', 'text' => 'Dobry den, pani Mala, objednavka 102 je pripravena.'],
 ]);
 
+// společný text s proměnnými: hodnoty má každý příjemce ve variables
+$r = $client->sendBulk([
+    ['to' => '+420601234567', 'variables' => ['jmeno' => 'pane Novaku', 'cislo' => 101]],
+    ['to' => '+420602345678', 'variables' => ['jmeno' => 'pani Mala', 'cislo' => 102]],
+], 'Dobry den, {jmeno}, objednavka {cislo} je pripravena.');
+
 // dávka nad 50 příjemců jde do fronty: stav zjistíte podle jobId
 if (!empty($r['queued'])) {
     $job = $client->job($r['jobId']);
 }
 ```
+
+### Kontrola čísla
+
+```php
+// zdarma, až 100 čísel: platnost, země, typ, cena za segment a zda je číslo odhlášené
+$l = $client->lookup(['+420601234567', '+421905123456']);
+foreach ($l['results'] as $n) {
+    echo $n['input'], ': ', $n['sendable'] ? "{$n['country']}, {$n['type']}, {$n['pricePerSegment']} {$l['currency']}" : $n['reason'], "\n";
+}
+```
+
+Kontroluje tvar čísla a číselnou řadu. Neověřuje, jestli je číslo právě aktivní.
 
 ### Ověřovací kódy (OTP)
 

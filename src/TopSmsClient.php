@@ -17,7 +17,7 @@ namespace TopSms;
  */
 class TopSmsClient
 {
-    public const VERSION = '1.2.0';
+    public const VERSION = '1.3.0';
 
     /** @var string */
     private $clientId;
@@ -83,9 +83,11 @@ class TopSmsClient
      * Hromadné odeslání, až 500 příjemců jedním požadavkem (POST /api/sms/send-bulk).
      * Dávka nad 50 příjemců (nebo s volbou async) jde do fronty: odpověď obsahuje jobId, stav vrací job().
      *
-     * @param string[]|array<int,array{to:string,text:string}> $recipients Čísla pro společný text, nebo pole
-     *                                     ['to' => ..., 'text' => ...] s vlastním textem pro každého příjemce
-     * @param string|null $text Společný text (jen když $recipients jsou čísla)
+     * @param string[]|array<int,array<string,mixed>> $recipients Čísla pro společný text, nebo pole
+     *                                     ['to' => ..., 'text' => ...] s vlastním textem pro každého příjemce, nebo
+     *                                     ['to' => ..., 'variables' => ['jmeno' => 'Petr']] se společným textem $text
+     * @param string|null $text Společný text; s proměnnými {jmeno} se doplní z 'variables' každého příjemce.
+     *                          Když některému příjemci proměnná chybí, API vrátí 400 missing_variable a nic neodejde.
      * @param array<string,mixed> $options Stejné jako u send(), navíc async (bool)
      *
      * @return array<string,mixed> ok, total, accepted, rejected, price, results; ve frontě navíc queued, jobId, statusUrl
@@ -93,7 +95,14 @@ class TopSmsClient
     public function sendBulk(array $recipients, ?string $text = null, ?string $from = null, array $options = []): array
     {
         $first = reset($recipients);
-        $payload = is_array($first) ? ['messages' => array_values($recipients)] : ['to' => array_values($recipients), 'text' => (string) $text];
+        if (is_array($first)) {
+            $payload = ['messages' => array_values($recipients)];
+            if ($text !== null) {
+                $payload['text'] = $text;
+            }
+        } else {
+            $payload = ['to' => array_values($recipients), 'text' => (string) $text];
+        }
         if ($from !== null) {
             $payload['from'] = $from;
         }
@@ -102,6 +111,20 @@ class TopSmsClient
         }
 
         return $this->request('POST', '/api/sms/send-bulk', $payload + self::bodyOptions($options), self::idempotencyKey($options));
+    }
+
+    /**
+     * Kontrola čísel před odesláním (POST /api/lookup), zdarma, až 100 čísel: platnost, země, typ čísla, cena za segment
+     * pro váš účet a zda je číslo odhlášené. Kontroluje tvar a číselnou řadu, neověřuje, jestli je číslo právě aktivní.
+     *
+     * @param string|string[] $numbers
+     *
+     * @return array<string,mixed> ok, currency, results[]: input, valid, sendable, reason, hint, number, country, type,
+     *                             pricePerSegment, optedOut
+     */
+    public function lookup($numbers): array
+    {
+        return $this->request('POST', '/api/lookup', ['numbers' => array_values((array) $numbers)]);
     }
 
     /**
