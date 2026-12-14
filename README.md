@@ -93,6 +93,17 @@ $r = $client->send('+420601234567', 'Zitra v 9:00 mate termin.', 'MojeFirma', [
 $client->cancelJob($r['jobId']);
 ```
 
+### Odhad ceny a noční klid
+
+```php
+// kolik segmentů a korun zpráva bude stát, bez odeslání
+$e = $client->estimate('+420601234567', 'Dobrý den, vaše objednávka je připravena.');
+echo "{$e['smsCount']} segment(y), {$e['encoding']}, cena {$e['price']}\n";
+
+// noční klid: mezi 20:00 a 8:00 se zpráva neodešle, počká do rána (nebo vlastní okno "21:00-07:30")
+$client->send('+420601234567', 'Akce -20 % jen tento tyden.', 'MojeFirma', ['quiet_hours' => true]);
+```
+
 ### Hromadné odeslání
 
 ```php

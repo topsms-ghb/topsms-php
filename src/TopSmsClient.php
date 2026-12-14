@@ -17,7 +17,7 @@ namespace TopSms;
  */
 class TopSmsClient
 {
-    public const VERSION = '1.1.0';
+    public const VERSION = '1.2.0';
 
     /** @var string */
     private $clientId;
@@ -51,7 +51,9 @@ class TopSmsClient
      * @param string|null $from Jméno odesílatele (schválené Sender ID), výchozí "TopSMS"
      * @param array<string,mixed> $options Volitelně: send_at (ISO 8601 nebo \DateTimeInterface = plánované odeslání),
      *                                     smart_encoding (bool), ignore_optout (bool), idempotency_key (string:
-     *                                     opakovaný požadavek se stejným klíčem do 24 h zprávu znovu nepošle)
+     *                                     opakovaný požadavek se stejným klíčem do 24 h zprávu znovu nepošle),
+     *                                     quiet_hours (true = 20:00-08:00, nebo "21:00-07:30": v nočním klidu se
+     *                                     zpráva naplánuje na jeho konec), dry_run (true = jen odhad, viz estimate())
      *
      * @return array<string,mixed> ok, id, externalId, to, from, smsCount, price, status; u send_at navíc scheduled, jobId, sendAt
      *
@@ -65,6 +67,16 @@ class TopSmsClient
         }
 
         return $this->request('POST', '/api/sms/send', $payload + self::bodyOptions($options), self::idempotencyKey($options));
+    }
+
+    /**
+     * Odhad bez odeslání: počet segmentů, kódování a cena. Nic se neodešle ani neúčtuje.
+     *
+     * @return array<string,mixed> ok, dry_run, to, smsCount, encoding, characters, perSegment, price, sufficientCredit
+     */
+    public function estimate(string $to, string $text): array
+    {
+        return $this->request('POST', '/api/sms/send', ['to' => $to, 'text' => $text, 'dry_run' => true]);
     }
 
     /**
@@ -224,7 +236,11 @@ class TopSmsClient
             $at = $options['send_at'];
             $out['send_at'] = $at instanceof \DateTimeInterface ? $at->format(DATE_ATOM) : (string) $at;
         }
-        foreach (['smart_encoding', 'ignore_optout'] as $flag) {
+        if (isset($options['quiet_hours'])) {
+            // true = 20:00-08:00 (Europe/Prague), nebo vlastní okno "21:00-07:30"
+            $out['quiet_hours'] = is_string($options['quiet_hours']) ? $options['quiet_hours'] : (bool) $options['quiet_hours'];
+        }
+        foreach (['smart_encoding', 'ignore_optout', 'dry_run'] as $flag) {
             if (isset($options[$flag])) {
                 $out[$flag] = (bool) $options[$flag];
             }
